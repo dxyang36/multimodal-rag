@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multimodal RAG OCR 工作台</title>
+<style>
+  :root {
+    --bg: #f3efe7;
+    --panel: rgba(255, 251, 245, 0.88);
+    --panel-strong: #fffaf2;
+    --ink: #1d1a17;
+    --muted: #756b61;
+    --line: rgba(74, 56, 40, 0.14);
+    --accent: #c96f3b;
+    --accent-strong: #9f4f22;
+    --accent-soft: #f5d4be;
+    --ok: #2f8f5b;
+    --danger: #b94a48;
+    --shadow: 0 18px 60px rgba(84, 61, 44, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at top left, rgba(255, 206, 165, 0.6), transparent 28%),
+      radial-gradient(circle at bottom right, rgba(232, 186, 142, 0.45), transparent 26%),
+      linear-gradient(135deg, #f7f1e7 0%, #efe6d9 100%);
+    display: flex;
+  }
+  .sidebar {
+    width: 340px;
+    padding: 24px 18px;
+    border-right: 1px solid var(--line);
+    background: rgba(255, 248, 239, 0.72);
+    backdrop-filter: blur(16px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+  }
+  .brand {
+    padding: 18px;
+    background: linear-gradient(135deg, rgba(201, 111, 59, 0.14), rgba(255, 255, 255, 0.6));
+  }
+  .brand h1 { margin: 0; font-size: 22px; }
+  .brand p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .stat-card {
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  .stat-label { font-size: 12px; color: var(--muted); }
+  .stat-value { margin-top: 6px; font-size: 20px; font-weight: 700; }
+  .card-head {
+    padding: 16px 18px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card-head h2 { margin: 0; font-size: 15px; }
+  .card-head span { color: var(--muted); font-size: 12px; }
+  .upload-zone {
+    margin: 0 18px 18px;
+    padding: 18px 16px;
+    border-radius: 18px;
+    border: 1.5px dashed rgba(201, 111, 59, 0.4);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(245, 212, 190, 0.4));
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    transform: translateY(-1px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 24px rgba(201, 111, 59, 0.18);
+  }
+  .upload-zone input { display: none; }
+  .upload-title { font-weight: 700; }
+  .upload-desc { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .files-list, .images-list {
+    max-height: 240px;
+    overflow: auto;
+    padding: 0 12px 14px;
+  }
+  .file-item, .image-item {
+    padding: 12px 10px;
+    border-radius: 14px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .file-item:hover, .image-item:hover { background: rgba(201, 111, 59, 0.08); }
+  .file-dot, .image-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-top: 5px;
+    flex-shrink: 0;
+  }
+  .file-body, .image-body { min-width: 0; flex: 1; }
+  .file-name, .image-name {
+    font-size: 13px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file-meta, .image-meta { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    gap: 16px;
+  }
+  .topbar, .composer, .chat {
+    background: rgba(255, 250, 242, 0.72);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 22px;
+    border-radius: 22px;
+  }
+  .topbar h2 { margin: 0; font-size: 18px; }
+  .status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 6px rgba(47, 143, 91, 0.12);
+  }
+  .chat {
+    flex: 1;
+    overflow: auto;
+    padding: 18px;
+    border-radius: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .empty { margin: auto; text-align: center; max-width: 560px; }
+  .empty-badge {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .empty h3 { margin: 16px 0 10px; font-size: 30px; }
+  .empty p { margin: 0; color: var(--muted); line-height: 1.7; }
+  .hints {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .hint {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.64);
+    border-radius: 999px;
+    padding: 9px 14px;
+    cursor: pointer;
+  }
+  .hint:hover { border-color: var(--accent); }
+  .message { width: min(920px, 100%); display: flex; }
+  .message.user { align-self: flex-end; justify-content: flex-end; }
+  .message.assistant { align-self: flex-start; }
+  .bubble {
+    max-width: 88%;
+    padding: 16px 18px;
+    border-radius: 20px;
+    line-height: 1.7;
+    font-size: 14px;
+  }
+  .message.user .bubble {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    color: #fff;
+    border-bottom-right-radius: 8px;
+  }
+  .message.assistant .bubble {
+    background: var(--panel-strong);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 8px;
+  }
+  .role {
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.65;
+  }
+  .sources, .image-results {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .source-title, .section-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: var(--muted);
+  }
+  .source-item {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(201, 111, 59, 0.08);
+    margin-bottom: 8px;
+  }
+  .source-file { font-weight: 700; }
+  .source-meta, .timing { color: var(--muted); font-size: 12px; }
+  .timing { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+  }
+  .image-card {
+    border-radius: 14px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.64);
+    border: 1px solid var(--line);
+  }
+  .image-card img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    display: block;
+  }
+  .img-meta {
+    padding: 8px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .img-score { font-weight: 700; color: var(--accent); }
+  .composer {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    padding: 16px;
+    border-radius: 22px;
+  }
+  .composer textarea {
+    flex: 1;
+    min-height: 58px;
+    max-height: 140px;
+    resize: none;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 14px 16px;
+    background: rgba(255, 255, 255, 0.82);
+    font: inherit;
+    color: var(--ink);
+    outline: none;
+  }
+  .composer textarea:focus { border-color: var(--accent); }
+  .composer button {
+    height: 54px;
+    border: none;
+    border-radius: 18px;
+    padding: 0 22px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .typing { display: inline-flex; gap: 6px; padding: 6px 0; }
+  .typing span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: pulse 1.2s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.15s; }
+  .typing span:nth-child(3) { animation-delay: 0.3s; }
+  .toast {
+    position: fixed;
+    top: 22px;
+    right: 22px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: #1f1b17;
+    color: #fff;
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+    transition: all 0.22s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  @keyframes pulse {
+    0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-5px); }
+  }
+  @media (max-width: 900px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--line); }
+    .main { padding: 16px; }
+    .bubble { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <aside class="sidebar">
+    <section class="card brand">
+      <h1>Multimodal RAG OCR</h1>
+      <p>上传文本和图片，自动 OCR 提取图片文字，构建可追溯的图文知识库并生成回答。</p>
+    </section>
+
+    <section class="stats">
+      <div class="stat-card">
+        <div class="stat-label">文档数</div>
+        <div class="stat-value" id="docCount">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Chunk 数</div>
+        <div class="stat-value" id="chunkCount">--</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>上传文档</h2>
+        <span>PDF / DOCX / MD / TXT</span>
+      </div>
+      <div class="upload-zone" id="docUploadZone">
+        <input type="file" id="docInput" multiple accept=".pdf,.docx,.md,.txt">
+        <div class="upload-title">拖拽文档到这里，或点击上传</div>
+        <div class="upload-desc">上传后会自动解析、切块并重建文本索引。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>上传图片</h2>
+        <span>PNG / JPG / WEBP</span>
+      </div>
+      <div class="upload-zone" id="imageUploadZone">
+        <input type="file" id="imageInput" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.bmp">
+        <div class="upload-title">拖拽图片到这里，或点击上传</div>
+        <div class="upload-desc">上传后会自动 OCR，并把识别文字加入文本索引。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>当前知识库</h2>
+        <span id="statusText">连接中...</span>
+      </div>
+      <div class="files-list" id="fileList"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>当前图片库</h2>
+        <span id="imageCount">--</span>
+      </div>
+      <div class="images-list" id="imageList"></div>
+    </section>
+  </aside>
+
+  <main class="main">
+    <section class="topbar">
+      <div>
+        <h2>图文联合问答工作台</h2>
+        <div style="margin-top:6px;color:var(--muted);font-size:13px;">同一条问题会同时检索文本、图片和 OCR 文字，再生成回答。</div>
+      </div>
+      <div class="status">
+        <span class="status-dot"></span>
+        <span id="modelText">embedding model</span>
+      </div>
+    </section>
+
+    <section class="chat" id="chat">
+      <div class="empty" id="emptyState">
+        <div class="empty-badge">OCR RAG READY</div>
+        <h3>先上传文本或图片，再开始图文问答</h3>
+        <p>系统会返回答案、相关文本来源、相关图片结果，以及图片中识别出的文字。</p>
+        <div class="hints">
+          <button class="hint" onclick="sendHint('CLIP 模型的核心思路是什么？')">CLIP 模型</button>
+          <button class="hint" onclick="sendHint('图片里有哪些文字？')">图片里有哪些文字？</button>
+          <button class="hint" onclick="sendHint('哪张图和 transformer 结构最相关？')">Transformer 结构图</button>
+          <button class="hint" onclick="sendHint('FastAPI 适合做什么？')">FastAPI 适合做什么？</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="composer">
+      <textarea id="questionInput" placeholder="输入问题，按 Enter 发送，Shift + Enter 换行"></textarea>
+      <button id="sendButton" type="button">发送</button>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const chatEl = document.getElementById("chat");
+const questionInput = document.getElementById("questionInput");
+const sendButton = document.getElementById("sendButton");
+const docUploadZone = document.getElementById("docUploadZone");
+const imageUploadZone = document.getElementById("imageUploadZone");
+const docInput = document.getElementById("docInput");
+const imageInput = document.getElementById("imageInput");
+
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text || "";
+  return div.innerHTML;
+}
+
+function formatParagraphs(text) {
+  return escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>");
+}
+
+function removeEmptyState() {
+  const empty = document.getElementById("emptyState");
+  if (empty) empty.remove();
+}
+
+function appendMessage(role, contentHtml) {
+  const wrapper = document.createElement("div");
+  wrapper.className = `message ${role}`;
+  wrapper.innerHTML = `
+    <div class="bubble">
+      <div class="role">${role === "user" ? "USER" : "ASSISTANT"}</div>
+      ${contentHtml}
+    </div>
+  `;
+  chatEl.appendChild(wrapper);
+  scrollDown();
+  return wrapper;
+}
+
+function scrollDown() {
+  requestAnimationFrame(() => {
+    chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" });
+  });
+}
+
+function renderFiles(files) {
+  const fileList = document.getElementById("fileList");
+  if (!files.length) {
+    fileList.innerHTML = `<div class="file-item"><div class="file-body"><div class="file-name">暂无文档</div><div class="file-meta">上传文本或 OCR 图片后，这里会显示已入库内容。</div></div></div>`;
+    return;
+  }
+
+  fileList.innerHTML = files.map(file => `
+    <div class="file-item">
+      <div class="file-dot"></div>
+      <div class="file-body">
+        <div class="file-name">${escapeHtml(file.filename)}</div>
+        <div class="file-meta">${file.chunk_count} chunks${file.heading ? ` · ${escapeHtml(file.heading)}` : ""}</div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderImages(images) {
+  const imageList = document.getElementById("imageList");
+  document.getElementById("imageCount").textContent = images.length;
+  if (!images.length) {
+    imageList.innerHTML = `<div class="image-item"><div class="image-body"><div class="image-name">暂无图片</div><div class="image-meta">上传图片后，这里会显示图片和 OCR 文字。</div></div></div>`;
+    return;
+  }
+
+  imageList.innerHTML = images.map(image => `
+    <div class="image-item">
+      <div class="image-dot"></div>
+      <div class="image-body">
+        <div class="image-name">${escapeHtml(image.source_file)}</div>
+        <div class="image-meta">${escapeHtml(image.ocr_text || "未识别到图片文字")}</div>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function refreshKnowledgeBase() {
+  try {
+    const [healthResp, filesResp, imageResp] = await Promise.all([
+      fetch("/api/health"),
+      fetch("/api/files"),
+      fetch("/api/images")
+    ]);
+
+    if (!healthResp.ok || !filesResp.ok || !imageResp.ok) {
+      throw new Error("知识库状态拉取失败");
+    }
+
+    const health = await healthResp.json();
+    const files = await filesResp.json();
+    const images = await imageResp.json();
+
+    document.getElementById("statusText").textContent = health.status;
+    document.getElementById("modelText").textContent = `${health.embedding_model} + CLIP + OCR`;
+    document.getElementById("docCount").textContent = files.doc_count;
+    document.getElementById("chunkCount").textContent = files.chunk_count;
+
+    renderFiles(files.files);
+    renderImages(images.images || []);
+  } catch (error) {
+    document.getElementById("statusText").textContent = "离线";
+    document.getElementById("modelText").textContent = "service unavailable";
+    renderFiles([]);
+    renderImages([]);
+  }
+}
+
+async function uploadDocumentFiles(files) {
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const response = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "文档上传失败");
+      }
+      const action = data.replaced ? "已覆盖文档" : "已上传文档";
+      showToast(`${action} ${data.filename}，新增 ${data.chunks_added} 个 chunks`);
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+  await refreshKnowledgeBase();
+}
+
+async function uploadImageFiles(files) {
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const response = await fetch("/api/upload-image", { method: "POST", body: formData });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "图片上传失败");
+      }
+      showToast(`已上传图片 ${data.filename}，图片索引共 ${data.total_images} 张`);
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+  await refreshKnowledgeBase();
+}
+
+async function ask() {
+  const query = questionInput.value.trim();
+  if (!query) return;
+
+  removeEmptyState();
+  appendMessage("user", `<p>${formatParagraphs(query)}</p>`);
+  questionInput.value = "";
+  questionInput.style.height = "auto";
+
+  const typing = appendMessage("assistant", `<div class="typing"><span></span><span></span><span></span></div>`);
+  sendButton.disabled = true;
+
+  try {
+    const response = await fetch("/api/search-multimodal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, top_k: 5 })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || "检索失败");
+    }
+
+    const textHtml = (data.text_results || []).length
+      ? `
+        <div class="sources">
+          <div class="source-title">相关文本来源</div>
+          ${data.text_results.map(source => `
+            <div class="source-item">
+              <div class="source-file">${escapeHtml(source.file)}</div>
+              <div class="source-meta">${escapeHtml(source.heading || "未提供标题")} · ${(source.score * 100).toFixed(1)}%</div>
+            </div>
+          `).join("")}
+        </div>
+      `
+      : `<div class="sources"><div class="source-title">文本库中未找到相关内容</div></div>`;
+
+    const imageHtml = (data.image_results || []).length
+      ? `
+        <div class="image-results">
+          <div class="section-title">相关图片与 OCR 结果</div>
+          <div class="image-grid">
+            ${data.image_results.map(image => `
+              <div class="image-card">
+                <img src="/images/${encodeURIComponent(image.image_path)}" alt="${escapeHtml(image.source_file)}" loading="lazy" onerror="this.parentElement.style.display='none'">
+                <div class="img-meta">
+                  <div>${escapeHtml(image.source_file)}</div>
+                  <div class="img-score">${(image.score * 100).toFixed(1)}%</div>
+                  <div>${escapeHtml(image.ocr_text || "未识别到图片文字")}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `
+      : `<div class="image-results"><div class="section-title">图片库中未找到相关结果</div></div>`;
+
+    typing.outerHTML = `
+      <div class="message assistant">
+        <div class="bubble">
+          <div class="role">ASSISTANT</div>
+          <p>${formatParagraphs(data.answer || "没有生成回答")}</p>
+          <div class="timing"><span>total ${Math.round(data.time_ms || 0)} ms</span></div>
+          ${textHtml}
+          ${imageHtml}
+        </div>
+      </div>
+    `;
+  } catch (error) {
+    typing.outerHTML = `
+      <div class="message assistant">
+        <div class="bubble" style="border-color: var(--danger);">
+          <div class="role" style="color: var(--danger);">ERROR</div>
+          <p>${escapeHtml(error.message)}</p>
+        </div>
+      </div>
+    `;
+  } finally {
+    sendButton.disabled = false;
+    scrollDown();
+  }
+}
+
+function sendHint(text) {
+  questionInput.value = text;
+  ask();
+}
+
+sendButton.addEventListener("click", ask);
+questionInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    ask();
+  }
+});
+questionInput.addEventListener("input", function () {
+  this.style.height = "auto";
+  this.style.height = `${Math.min(this.scrollHeight, 140)}px`;
+});
+
+function bindUploadZone(zone, input, handler) {
+  zone.addEventListener("click", () => input.click());
+  zone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    zone.classList.add("dragover");
+  });
+  zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+  zone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    zone.classList.remove("dragover");
+    handler(event.dataTransfer.files);
+  });
+  input.addEventListener("change", () => {
+    handler(input.files);
+    input.value = "";
+  });
+}
+
+bindUploadZone(docUploadZone, docInput, uploadDocumentFiles);
+bindUploadZone(imageUploadZone, imageInput, uploadImageFiles);
+
+refreshKnowledgeBase();
+</script>
+</body>
+</html>

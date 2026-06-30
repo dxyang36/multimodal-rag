@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.idea/
+.env
+*.pyc
+*.pyo
+*.pyd
+artifacts/
+data/knowledge_base/uploaded_*
+data/images/uploaded_*
